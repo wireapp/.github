@@ -1,21 +1,17 @@
-# GitHub Action: Cherry-pick from `release/candidate` to `TARGET_BRANCH`
+# GitHub Action: Cherry-pick from `release/candidate` to `develop`
 #
-# This action automates the process of cherry-picking merged PRs from `release/candidate` branch to `TARGET_BRANCH`.
-# It is triggered whenever a pull request is merged into `release/candidate`.
+# This workflow cherry-picks PRs merged into `release/candidate` to `develop`,
+# using https://github.com/wireapp/action-auto-cherry-pick
 #
 # The action performs the following steps:
 # 1. Checkout the merged PR.
-# 2. If changes are made outside the specified submodule or no submodule is specified, the action proceeds.
-# 3. If a submodule name is provided in the `SUBMODULE_NAME` environment variable:
-#    a. The action creates a temporary branch.
-#    b. Updates the submodule to its latest version from `develop`.
-#    c. Commits the submodule updates.
-# 4. Squashes the commit with the commit message of the merged PR (if a submodule was updated).
-# 5. Cherry-picks the squashed (or original if no squashing occurred) commit to a new branch based on `develop`.
-# 6. If any conflicts arise during the cherry-pick, they are committed.
-# 7. The branch with the cherry-picked changes is pushed.
-# 8. A new pull request is created against `develop` with the cherry-picked changes.
+# 2. If `submodules-target-branch` is set, fast-forward all submodules to the latest
+#    version of that branch and squash the update into the merged PR's commit.
+# 3. Cherry-pick the commit to a new branch based on `develop`.
+# 4. If any conflicts arise during the cherry-pick, they are committed.
+# 5. Push the branch and create a pull request against `develop`.
 #
+# Note: the action cherry-picks a single commit, so PRs must be squash-merged.
 
 name: "Cherry-pick from RC to develop"
 
@@ -26,24 +22,26 @@ on:
         types:
             - closed
 
+permissions:
+    contents: write
+    pull-requests: write
+
 jobs:
     cherry-pick:
+        if: github.event.pull_request.merged == true
         runs-on: ubuntu-latest
-
-        env:
-            GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
         steps:
             - name: Checkout
-              uses: actions/checkout@v4
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   fetch-depth: 0
                   submodules: recursive
 
             - name: Cherry pick to `develop`
-              uses: wireapp/action-auto-cherry-pick@v1.0.0
+              uses: wireapp/action-auto-cherry-pick@577910e30eb6ee8f9e4eb1241bf2bab0268e7bfd # v2.0.0
               with:
                   target-branch: develop
-                  submodule-name: '' # Set a submodule if you want it be fast-forwarded
+                  submodules-target-branch: '' # Set a branch (e.g. develop) to fast-forward submodules to it
                   pr-title-suffix: '' # Add a suffix if wanted
-                  pr-labels: '' # Add labels if wanted
+                  pr-labels: '' # Comma-separated labels to add, e.g. cherry-pick
